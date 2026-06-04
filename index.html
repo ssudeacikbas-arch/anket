@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Yapay Zekâ Anketi</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <div class="container">
+    <h1>Yapay Zekâ Anketi</h1>
+    <p class="subtitle">Sepolia ağı üzerinde çalışan Web3 anket uygulaması</p>
+
+    <button id="connectBtn">MetaMask Bağla</button>
+
+    <div class="wallet-box">
+      <p><strong>Cüzdan:</strong> <span id="walletAddress">Bağlı değil</span></p>
+      <p><strong>Ağ:</strong> <span id="networkName">-</span></p>
+      <p><strong>Durum:</strong> <span id="status">Bağlantı bekleniyor</span></p>
+    </div>
+
+    <div class="card">
+      <h2>Anket Soruları</h2>
+      <div id="questionsArea">
+        <p>Oy vermek için önce MetaMask bağlayın.</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.2/dist/ethers.umd.min.js"></script>
+
+  <script>
+    const contractAddress = "0x6DF13caC77c037EE5d45264dAF509D860344119c";
+
+    const contractABI = [
+      {
+        "inputs": [
+          {
+            "internalType": "string",
+            "name": "_question",
+            "type": "string"
+          },
+          {
+            "internalType": "string[]",
+            "name": "_options",
+            "type": "string[]"
+          }
+        ],
+        "name": "addQuestion",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "stateMutability": "nonpayable",
+        "type": "constructor"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "questionId",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "optionId",
+            "type": "uint256"
+          }
+        ],
+        "name": "vote",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "questionId",
+            "type": "uint256"
+          }
+        ],
+        "name": "getOptions",
+        "outputs": [
+          {
+            "internalType": "string[]",
+            "name": "",
+            "type": "string[]"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "getQuestionCount",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "questionId",
+            "type": "uint256"
+          }
+        ],
+        "name": "getVotes",
+        "outputs": [
+          {
+            "internalType": "uint256[]",
+            "name": "",
+            "type": "uint256[]"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          },
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "name": "hasVoted",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "owner",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "name": "questions",
+        "outputs": [
+          {
+            "internalType": "string",
+            "name": "questionText",
+            "type": "string"
+          },
+          {
+            "internalType": "bool",
+            "name": "exists",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      }
+    ];
+
+    let provider;
+    let signer;
+    let contract;
+    let currentAccount;
+
+    const connectBtn = document.getElementById("connectBtn");
+    const walletAddress = document.getElementById("walletAddress");
+    const networkName = document.getElementById("networkName");
+    const statusText = document.getElementById("status");
+    const questionsArea = document.getElementById("questionsArea");
+
+    connectBtn.addEventListener("click", connectWallet);
+
+    async function connectWallet() {
+      if (!window.ethereum) {
+        alert("MetaMask yüklü değil.");
+        return;
+      }
+
+      try {
+        provider = new ethers.BrowserProvider(window.ethereum);
+        await provider.send("eth_requestAccounts", []);
+
+        signer = await provider.getSigner();
+        currentAccount = await signer.getAddress();
+
+        const network = await provider.getNetwork();
+
+        walletAddress.innerText = currentAccount;
+        networkName.innerText = network.name + " / Chain ID: " + network.chainId;
+
+        if (network.chainId !== 11155111n) {
+          statusText.innerText = "Lütfen MetaMask üzerinden Sepolia ağına geç.";
+          questionsArea.innerHTML = "<p>Sepolia ağına geçtikten sonra tekrar bağlanın.</p>";
+          return;
+        }
+
+        contract = new ethers.Contract(contractAddress, contractABI, signer);
+
+        statusText.innerText = "Bağlantı başarılı";
+        connectBtn.innerText = "Bağlandı";
+
+        await loadQuestions();
+
+      } catch (error) {
+        console.error(error);
+        statusText.innerText = "Bağlantı başarısız";
+      }
+    }
+
+    async function loadQuestions() {
+      questionsArea.innerHTML = "";
+
+      try {
+        const count = await contract.getQuestionCount();
+
+        if (Number(count) === 0) {
+          questionsArea.innerHTML = "<p>Henüz soru eklenmemiş.</p>";
+          return;
+        }
+
+        for (let i = 0; i < Number(count); i++) {
+          const questionData = await contract.questions(i);
+          const options = await contract.getOptions(i);
+          const votes = await contract.getVotes(i);
+          const voted = await contract.hasVoted(i, currentAccount);
+
+          const questionCard = document.createElement("div");
+          questionCard.className = "question-card";
+
+          let html = `
+            <h3>${i + 1}. ${questionData.questionText}</h3>
+            <p class="vote-status">
+              ${voted ? "Bu soruya oy verdiniz." : "Henüz oy vermediniz."}
+            </p>
+          `;
+
+          for (let j = 0; j < options.length; j++) {
+            html += `
+              <div class="option-row">
+                <span>${options[j]}</span>
+                <span>Oy: ${votes[j]}</span>
+                <button onclick="vote(${i}, ${j})" ${voted ? "disabled" : ""}>
+                  Oy Ver
+                </button>
+              </div>
+            `;
+          }
+
+          questionCard.innerHTML = html;
+          questionsArea.appendChild(questionCard);
+        }
+
+      } catch (error) {
+        console.error(error);
+        questionsArea.innerHTML = "<p>Sorular yüklenirken hata oluştu.</p>";
+      }
+    }
+
+    async function vote(questionId, optionId) {
+      try {
+        statusText.innerText = "Oy gönderiliyor...";
+
+        const tx = await contract.vote(questionId, optionId);
+        await tx.wait();
+
+        statusText.innerText = "Oyunuz başarıyla kaydedildi.";
+
+        await loadQuestions();
+
+      } catch (error) {
+        console.error(error);
+        alert("Oy verilemedi. Bu soruya daha önce oy vermiş olabilirsiniz.");
+        statusText.innerText = "Oy verme işlemi başarısız";
+      }
+    }
+
+    if (window.ethereum) {
+      window.ethereum.on("accountsChanged", function () {
+        window.location.reload();
+      });
+
+      window.ethereum.on("chainChanged", function () {
+        window.location.reload();
+      });
+    }
+  </script>
+
+</body>
+</html>
